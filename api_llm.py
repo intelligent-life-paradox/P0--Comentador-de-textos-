@@ -4,10 +4,11 @@ import json
 from dataclasses import dataclass
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.parse import quote, urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from comentador import INSTRUCAO
+from configuracao import HOSTS_LOCAIS
 
 
 MENSAGENS = {
@@ -125,7 +126,7 @@ def erro_http(erro, provedor):
             detalhes = lista(objeto(dados.get("error")).get("details"))
             if any(objeto(item).get("reason") == "API_KEY_INVALID" for item in detalhes):
                 return ErroAPI("authentication", status)
-        except (ValueError, OSError, HTTPException):
+        except (ValueError, OSError, HTTPException, RecursionError):
             pass
     tipos = {
         401: "authentication",
@@ -140,7 +141,10 @@ def erro_http(erro, provedor):
 
 def solicitar_comentario(config, trecho):
     requisicao = montar_requisicao(config, trecho)
-    cliente = build_opener(SemRedirecionamento())
+    handlers = [SemRedirecionamento()]
+    if urlsplit(config.url_base).hostname in HOSTS_LOCAIS:
+        handlers.append(ProxyHandler({}))
+    cliente = build_opener(*handlers)
     status = None
     try:
         with cliente.open(requisicao, timeout=config.timeout) as resposta:

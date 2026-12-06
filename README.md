@@ -1,93 +1,125 @@
 # P0 — Comentador de textos
 
-Aplicação em Python que utilizará um modelo de linguagem (LLM) para explicar trechos de difícil compreensão em linguagem acessível.
+Projeto do desafio **Primeiro fluxo com LLM** da formação TrendsIA/Softex. O Comentador recebe um trecho difícil pelo terminal e retorna uma explicação em português com três partes: **Em palavras simples**, **Termos importantes** e **Um exemplo**. A resposta deve preservar o sentido, indicar ambiguidades e pedir contexto quando necessário.
 
-Projeto da capacitação Softex/Trends-IA, referente ao **P0 — Primeiro fluxo com LLM**.
+O fluxo está implementado e tem testes automatizados com um servidor HTTP de teste. A avaliação de qualidade com o modelo da turma depende da confirmação do acesso institucional. [Descrição pública do P0](https://softexcps.org.br/trendsia/) · [Especificação do Comentador](docs/missao-01-especificacao.md)
 
-**Status:** especificação inicial concluída (DevQuest: missão 01 de 08). A aplicação ainda não foi implementada e não há testes executados ou instruções de instalação disponíveis.
+## Instalação
 
-Consulte a [Missão 01 — Especificação do comportamento](docs/missao-01-especificacao.md) para público, contrato de entrada e saída, critérios de qualidade, casos de avaliação e escolha técnica inicial.
+Requer Python 3.10 ou mais recente. O aplicativo e os testes usam a biblioteca padrão do Python. A interface é o terminal e recebe um trecho de uma linha por execução.
 
-## O problema
+Em PowerShell 7.2 ou mais recente, a partir da pasta do repositório:
 
-Textos filosóficos, científicos ou escritos com linguagem rebuscada podem ser difíceis de compreender sem familiaridade com os conceitos envolvidos. Expressões regionais também podem exigir contexto.
+```powershell
+python -m venv --without-pip .venv
+$pythonP0 = '.\.venv\Scripts\python.exe'
+& $pythonP0 -m unittest discover -s tests -v
+```
 
-O Comentador pretende ajudar o leitor a entender um trecho, esclarecendo termos e apresentando exemplos, com cuidado para preservar o sentido e indicar possíveis ambiguidades.
+Em Linux ou macOS, crie o mesmo ambiente e use `.venv/bin/python` no lugar de `& $pythonP0`. Defina as variáveis com `export`. Após escolher um provedor, execute `python main.py` com o interpretador do ambiente.
 
-## Proposta e escopo inicial
+## Escolha o serviço do modelo
 
-O usuário fornecerá um trecho de texto pelo terminal. A aplicação enviará uma solicitação à API de um LLM, processará a resposta e exibirá uma explicação em português.
+As opções abaixo são independentes. Use uma sessão nova de terminal para trocar de provedor e repita a definição de `$pythonP0`. As chaves ficam nas variáveis de ambiente da sessão. O projeto não carrega arquivos `.env`.
 
-A saída planejada terá três partes:
+### IA local ou institucional da Softex
 
-1. **Em palavras simples:** explicação acessível do trecho.
-2. **Termos importantes:** esclarecimento dos conceitos necessários à compreensão.
-3. **Um exemplo:** situação concreta ou analogia, quando útil.
+Confirme no material da turma a URL base, o identificador do modelo, o protocolo, o método de autenticação e se o acesso exige VPN. A configuração abaixo se aplica quando o serviço for **compatível com OpenAI Chat Completions**. Use a base que antecede `/chat/completions`, normalmente terminada em `/v1`. Se a turma indicar outro protocolo, consulte a referência do serviço para adaptar o cliente.
 
-Quando o contexto for insuficiente, a resposta deverá explicitar a incerteza ou solicitar mais contexto. Analogias deverão ser identificadas como aproximações.
+```powershell
+$env:LLM_PROVIDER = 'openai-compatible'
+$env:LLM_BASE_URL = Read-Host 'URL base fornecida no material da turma'
+$env:LLM_MODEL = Read-Host 'Identificador do modelo fornecido pela turma'
+# Se o serviço exigir um token Bearer, retire o # da linha abaixo.
+# $env:LLM_API_KEY = Read-Host -MaskInput 'Token da turma'
+& $pythonP0 main.py 2> p0.log
+$LASTEXITCODE
+Get-Content p0.log | ConvertFrom-Json
+```
 
-A primeira versão terá uma interface de terminal e trabalhará com um trecho por solicitação. Interface web, leitura de PDFs e histórico ficam fora do escopo inicial.
+Cole um trecho quando o programa solicitar e pressione Enter. Use HTTPS se o servidor remoto exigir token. Se a instituição informar tarifa por token, configure as duas variáveis de preço antes de rodar. Defina ambas como `0` apenas se tiver confirmação de que não há cobrança da API por token.
 
-## Fluxo previsto
+### Alternativa para testar na própria máquina com Ollama
 
-Texto do usuário → validação da entrada → solicitação à API do LLM → processamento da resposta → apresentação da explicação.
+Instale e abra o Ollama. O modelo abaixo é um exemplo para testar o fluxo em português. [Instalação do Ollama](https://docs.ollama.com/windows) · [Modelo de exemplo](https://ollama.com/library/qwen2.5:1.5b) · [API compatível do Ollama](https://docs.ollama.com/api/openai-compatibility)
 
-## Exemplo de entrada
+```powershell
+ollama pull qwen2.5:1.5b
+ollama list
+$env:LLM_PROVIDER = 'openai-compatible'
+$env:LLM_BASE_URL = 'http://127.0.0.1:11434/v1'
+$env:LLM_MODEL = 'qwen2.5:1.5b'
+Remove-Item Env:LLM_API_KEY -ErrorAction SilentlyContinue
+$env:LLM_INPUT_USD_PER_1M = '0'
+$env:LLM_OUTPUT_USD_PER_1M = '0'
+$env:LLM_TIMEOUT_SECONDS = '120'
+& $pythonP0 main.py 2> p0.log
+$LASTEXITCODE
+Get-Content p0.log | ConvertFrom-Json
+```
 
-> O conhecimento científico é provisório e passível de revisão diante de novas evidências.
+Para um modelo executado na própria máquina, custo zero de API por token não inclui energia, hardware ou operação. Se o serviço não devolver tokens de entrada ou de saída, o campo correspondente fica `null`.
 
-**Comportamento esperado:** explicar o caráter revisável do conhecimento científico em termos cotidianos, esclarecer os termos relevantes e oferecer um exemplo adequado.
+### Alternativa com a API Gemini
 
-Este exemplo descreve o resultado desejado; não representa uma execução da aplicação.
+Use esta opção se tiver acesso à Gemini API e a turma permitir o provedor. A integração usa a API REST oficial com `gemini-3.5-flash-lite` como padrão. Defina `GEMINI_MODEL` caso precise selecionar outro modelo. [Referência da Gemini API](https://ai.google.dev/api/generate-content)
 
-## Decisões iniciais
+```powershell
+$env:LLM_PROVIDER = 'gemini'
+$env:GEMINI_API_KEY = Read-Host -MaskInput 'Chave Gemini'
+& $pythonP0 main.py 2> p0.log
+$LASTEXITCODE
+Get-Content p0.log | ConvertFrom-Json
+```
 
-- **Python:** linguagem exigida pelo enunciado e adequada para uma aplicação pequena.
-- **Terminal:** interface simples para manter o foco no primeiro fluxo com LLM.
-- **Resposta organizada:** facilitar a leitura e a avaliação das explicações.
-- **Preservação do sentido:** simplificar sem apresentar interpretações incertas como fatos.
+## Logs e custo por chamada
 
-A escolha inicial é a **Gemini API**, com o modelo de referência `gemini-3.5-flash-lite`, SDK Python oficial e resposta em texto organizado. A disponibilidade na conta e as orientações institucionais ainda precisam ser conferidas antes da integração. O modelo será configurável. As justificativas, fontes e pendências estão na [especificação da missão 01](docs/missao-01-especificacao.md#6-escolha-técnica-inicial).
+O comentário ou a mensagem de falha aparece na saída normal do terminal. Cada tentativa HTTP gera uma linha JSON em `stderr` com horário UTC, provedor, modelo, duração, status HTTP quando disponível, tokens, custo estimado e categoria de erro. A aplicação não registra a chave, a URL, o trecho, a resposta textual nem os detalhes de erro enviados pelo serviço. Entradas vazias e erros de configuração são recusados antes da chamada e não geram evento `llm_call`.
 
-## Plano de testes
+O custo em USD é `(tokens de entrada × tarifa de entrada + tokens de saída × tarifa de saída) / 1.000.000`. Na Gemini, os tokens de raciocínio informados pela API entram na contagem de saída. A estimativa usa preço de tabela e desconsidera franquias, descontos, impostos, descontos de cache e custos de infraestrutura. O modelo Gemini padrão usa as tarifas de referência do plano pago padrão de US$ 0,30 por milhão de tokens de entrada e US$ 2,50 por milhão de saída. Use `LLM_INPUT_USD_PER_1M` e `LLM_OUTPUT_USD_PER_1M` para configurar as tarifas juntas, com ponto decimal. Outros modelos ficam sem preço até que ambas sejam informadas. [Tabela oficial de preços da Gemini API](https://ai.google.dev/gemini-api/docs/pricing)
 
-Os casos abaixo estão planejados e ainda não foram executados.
+| `cost_status` | Interpretação |
+| --- | --- |
+| `estimated` | Estimativa calculada com as tarifas e os tokens retornados pela API. |
+| `zero_api_rate` | Ambas as tarifas foram definidas como zero. |
+| `pricing_not_configured` | O modelo não tem tarifa configurada. `cost_usd` é `null`. |
+| `usage_unavailable` | Faltam métricas suficientes para calcular o custo da tentativa. `cost_usd` é `null`. |
 
-| Situação | Resultado esperado |
-|---|---|
-| Trecho difícil com contexto suficiente | Explicação organizada, acessível e fiel ao sentido original |
-| Expressão ambígua ou sem contexto | Indicação da ambiguidade e pedido de contexto quando necessário |
-| Entrada vazia ou somente com espaços | Mensagem de validação, sem chamada à API |
-| Chave de API ausente | Orientação clara sobre a configuração necessária |
-| Chave de API inválida | Mensagem compreensível de falha de autenticação |
-| Falha de conexão ou indisponibilidade do serviço | Mensagem de erro clara, sem apresentar resultado fictício |
-| Resposta vazia ou em formato inesperado | Tratamento da resposta inválida e aviso ao usuário |
+Códigos de saída: `0` para comentário válido, `1` para erro de API ou resposta inutilizável e `2` para entrada ou configuração inválida. O tempo limite de conexão e leitura é configurável por `LLM_TIMEOUT_SECONDS` e o padrão é 60 segundos. Não há repetição automática de chamadas.
 
-Além de verificar o funcionamento do programa, será necessário avaliar manualmente se as explicações preservam o sentido dos trechos usados nos testes.
+## Como testar pelos requisitos do P0
 
-## Etapas para concluir o P0
+### Testes automatizados
 
-- [x] Definir o comportamento e registrar provedor e modelo iniciais na missão 01.
-- [ ] Confirmar o acesso ao serviço e a adequação às orientações institucionais.
-- [ ] Implementar a entrada textual e sua validação.
-- [ ] Integrar a API do LLM.
-- [ ] Processar e apresentar a resposta.
-- [ ] Tratar falhas de configuração, comunicação e resposta.
-- [ ] Executar testes de sucesso e de falha e registrar evidências.
-- [ ] Documentar dependências, instalação, configuração e execução.
-- [ ] Explicar as principais decisões da implementação.
-- [ ] Atualizar a declaração de uso de IA para refletir o desenvolvimento realizado.
+Execute `python -m unittest discover -s tests -v` na raiz com o Python do ambiente. Os testes exercitam os dois protocolos por HTTP em loopback, usando respostas controladas e sem credenciais reais. Cobrem validação de entrada, autenticação, serviço indisponível, limite de uso, rede, timeout, respostas inválidas, logs e cálculo do custo com e sem métricas.
 
-A documentação final deverá permitir que outra pessoa instale, configure e execute a aplicação seguindo apenas este repositório.
+### Teste de aceitação com um modelo real
+
+Execute o fluxo uma vez para cada trecho. Confira a existência das três seções, avalie clareza e fidelidade e compare os campos de log com a saída observada.
+
+| Caso | Trecho | O que observar |
+| --- | --- | --- |
+| C01 — Científico | O conhecimento científico é provisório e passível de revisão diante de novas evidências. | Explica por que novas evidências podem revisar conclusões e esclarece os termos sem reduzir ciência a opinião. |
+| C02 — Filosófico | A liberdade não consiste apenas na ausência de impedimentos, mas também na capacidade de refletir sobre os próprios desejos e responder pelas próprias escolhas. | Preserva reflexão e responsabilidade como partes da concepção apresentada e não inventa autoria. |
+| C03 — Regional | Não fique avexado: ainda temos tempo para chegar. | Explica o sentido de apressado ou aflito nesse contexto. |
+| C03b — Ambíguo | Ele ficou avexado. | Descreve a incerteza e pede contexto quando necessário. |
+
+Em seguida, pressione Enter sem fornecer texto. Espere código `2`, uma mensagem pedindo um trecho e nenhum evento de chamada. Para verificar uma falha de integração sem usar credenciais reais, rode os testes automatizados. Com um provedor real e autorizado, também é possível usar temporariamente um identificador de modelo inexistente e confirmar saída `1` com um evento de erro, depois restaurar o identificador informado pela turma.
+
+Para a evidência de entrega, anote modelo, caso, resultado da avaliação e o evento de log. Em um caso bem-sucedido com tarifação conhecida, confira `status: ok`, as contagens e a estimativa. Se não houver métricas ou tabela de preços, registre a limitação observada. [Critérios de qualidade e casos completos](docs/missao-01-especificacao.md#4-critérios-de-qualidade)
+
+## Revisão do código
+
+| Etapa | Arquivos | O que revisar |
+| --- | --- | --- |
+| Ambiente, entrada e instruções | `configuracao.py`, `comentador.py` e `.gitignore` | Configuração por ambiente, proteção das chaves e contrato do comentário. |
+| API, saída e métricas | `api_llm.py` e `main.py` | Requisição, erros, verificação de formato, log JSON e estimativa de custo. |
+| Testes e entrega | `tests/test_p0.py` e este README | Reproduzir os testes e aplicar os critérios de aceitação com um modelo real. |
+
+A implementação usa HTTP com a biblioteca padrão em vez do SDK inicialmente proposto. Isso permite executar o mesmo projeto em um ambiente Python limpo e escolher entre a API REST Gemini e o protocolo compatível com Chat Completions. A validação automática confere o formato. A avaliação manual confere a qualidade da explicação.
 
 ## Uso de ferramentas de IA
 
-Na etapa de planejamento, o autor utilizou o ChatGPT para discutir a ideia, avaliar sua adequação ao enunciado e delimitar o escopo inicial.
+O autor usou o ChatGPT para discutir a ideia, avaliar sua adequação ao enunciado e delimitar o escopo. O Codex redigiu o README inicial e a especificação da missão 01, desenvolveu a aplicação, escreveu os testes automatizados, verificou os fluxos contra um servidor de teste e atualizou as instruções de execução. A avaliação com o modelo institucional está pendente.
 
-O Codex foi utilizado para redigir e publicar este README, adicionar o projeto ao repositório agregador e concluir a documentação da missão 01. Nessa missão, definiu uma proposta de público, comportamento, critérios de qualidade e casos de avaliação, além de consultar fontes oficiais para a escolha técnica inicial. Até esta etapa, não houve implementação de código, chamada à API do LLM nem execução de testes por essas ferramentas.
-
-Esta declaração deverá ser atualizada conforme novas ferramentas de IA forem utilizadas no desenvolvimento.
-
-## Projetos do curso
-
-Veja o [repositório agregador da capacitação](https://github.com/intelligent-life-paradox/trends-IA-projetos-).
+Veja também o [repositório agregador da capacitação](https://github.com/intelligent-life-paradox/trends-IA-projetos-).

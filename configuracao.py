@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 MODELO_GEMINI = "gemini-3.5-flash-lite"
 TARIFA_GEMINI = (Decimal("0.30"), Decimal("2.50"))
+HOSTS_LOCAIS = {"localhost", "127.0.0.1", "::1"}
 
 
 class ErroConfiguracao(ValueError):
@@ -56,9 +57,7 @@ def validar_url(url, chave):
         or any(caractere.isspace() for caractere in url)
     ):
         raise ErroConfiguracao("Informe LLM_BASE_URL sem credenciais, consulta ou fragmento.")
-    if chave and partes.scheme == "http" and partes.hostname not in {
-        "localhost", "127.0.0.1", "::1",
-    }:
+    if chave and partes.scheme == "http" and partes.hostname not in HOSTS_LOCAIS:
         raise ErroConfiguracao("Use HTTPS para enviar a chave a um servidor remoto.")
 
 
