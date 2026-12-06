@@ -17,9 +17,9 @@ concreto ou identifique uma analogia como aproximação e indique seus limites q
 necessário. Se um exemplo distorceria o sentido, explique por que ele foi omitido."""
 
 PADRAO_TITULO = re.compile(
-    r"^\s*(?:#{1,6}\s+)?(?:\d+\.\s+)?\**("
+    r"^\s*(?:#{1,6}\s+)?(?:\d+\.\s+)?\*{0,2}("
     + "|".join(TITULOS)
-    + r")\**\s*:?\**[ \t]*(.*?)\s*$",
+    + r")\*{0,2}(?:[ \t]*:\*{0,2}[ \t]*(.*))?\s*$",
     re.IGNORECASE,
 )
 
@@ -38,7 +38,7 @@ def comentario_valido(texto):
         titulo = PADRAO_TITULO.fullmatch(linha)
         if titulo:
             titulos.append(titulo[1].casefold())
-            secoes.append(titulo[2])
+            secoes.append((titulo[2] or "").strip())
         elif secoes and linha.strip():
             secoes[-1] += linha.strip()
     return titulos == [titulo.casefold() for titulo in TITULOS] and all(secoes)

@@ -35,8 +35,8 @@ def ler_tarifas(ambiente, provedor, modelo):
         tarifas = (Decimal(entrada), Decimal(saida))
     except InvalidOperation:
         raise ErroConfiguracao("Informe as duas tarifas em USD, usando ponto decimal.") from None
-    if any(not valor.is_finite() or valor < 0 for valor in tarifas):
-        raise ErroConfiguracao("As duas tarifas devem ser valores finitos e não negativos.")
+    if any(not valor.is_finite() or not 0 <= valor <= 1_000_000 for valor in tarifas):
+        raise ErroConfiguracao("As duas tarifas devem estar entre 0 e 1000000 USD por milhão.")
     return tarifas
 
 
