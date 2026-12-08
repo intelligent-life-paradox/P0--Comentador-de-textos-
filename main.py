@@ -4,6 +4,7 @@ import json
 import os
 import sys
 from datetime import datetime, timezone
+from decimal import Decimal
 from time import perf_counter
 
 from api_llm import ErroAPI, solicitar_comentario
@@ -12,12 +13,15 @@ from configuracao import ErroConfiguracao, carregar_configuracao
 
 
 def estimar_custo(tarifas, resposta):
+    if resposta.custo_reportado_ticks is not None:
+        valor = Decimal(resposta.custo_reportado_ticks) / 10_000_000_000
+        return format(valor, '.10f'), 'provider_reported'
     if tarifas is None:
         return None, "pricing_not_configured"
     entrada, saida = tarifas
     if not entrada and not saida:
         return "0.000000000", "zero_api_rate"
-    if resposta is None or resposta.tokens_entrada is None or resposta.tokens_saida is None:
+    if resposta.tokens_entrada is None or resposta.tokens_saida is None:
         return None, "usage_unavailable"
     valor = (resposta.tokens_entrada * entrada + resposta.tokens_saida * saida) / 1_000_000
     return format(valor, ".9f"), "estimated"
@@ -49,7 +53,7 @@ def registrar_chamada(erros, config, inicio, resposta, falha):
 def executar(entrada, saida, erros, ambiente):
     trecho = ler_trecho(entrada, saida)
     if not trecho:
-        print("Informe um trecho para comentar.", file=saida)
+        print("Informe um texto ou conceito para explicar.", file=saida)
         return 2
     try:
         config = carregar_configuracao(ambiente)

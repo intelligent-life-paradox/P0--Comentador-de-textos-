@@ -1,25 +1,31 @@
-"""Integração HTTP com Gemini e servidores compatíveis com Chat Completions."""
+"""Grafo do comentador e integração com o modelo."""
 
-import json
 from dataclasses import dataclass
-from http.client import HTTPException
-from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlsplit
-from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from typing import TypedDict
+from urllib.parse import urlsplit
+
+import httpx
+from langchain_core.messages import AIMessage
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_openai import ChatOpenAI
+from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
+from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError
 
 from comentador import INSTRUCAO
-from configuracao import HOSTS_LOCAIS
 
+
+PROMPT = ChatPromptTemplate.from_messages([("system", INSTRUCAO), ("human", "{trecho}")])
 
 MENSAGENS = {
-    "authentication": "Falha de autenticação ou permissão. Confira a chave e o acesso ao modelo.",
-    "not_found": "Modelo ou endpoint não encontrado. Confira a URL base e o identificador do modelo.",
-    "rate_limit": "O limite de uso foi atingido. Confira a cota e tente novamente mais tarde.",
-    "timeout": "A API levou tempo demais para responder. Tente novamente ou ajuste o tempo limite.",
-    "network": "Não foi possível conectar à API. Confira a conexão e o endereço do serviço.",
+    "authentication": "Confira a chave e a permissão para usar o modelo.",
+    "not_found": "Modelo não encontrado. Confira o identificador em LLM_MODEL.",
+    "rate_limit": "Limite de uso atingido. Confira a cota e tente novamente mais tarde.",
+    "timeout": "A API demorou demais para responder.",
+    "network": "Não foi possível conectar à API. Confira a conexão.",
     "unavailable": "A API está indisponível. Tente novamente mais tarde.",
-    "request_rejected": "A API recusou a solicitação. Confira a configuração do provedor e do modelo.",
-    "invalid_response": "A API não retornou uma explicação utilizável com as três seções esperadas.",
+    "request_rejected": "A API recusou a solicitação. Confira o modelo e a configuração.",
+    "invalid_response": "A API não retornou uma explicação utilizável com as três seções.",
 }
 
 
@@ -35,133 +41,91 @@ class Resposta:
     texto: str
     tokens_entrada: int | None
     tokens_saida: int | None
-    status_http: int
+    status_http: int | None
+    custo_reportado_ticks: int | None
 
 
-class SemRedirecionamento(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+class Estado(TypedDict, total=False):
+    trecho: str
+    resposta: AIMessage
 
 
-def objeto(valor):
-    return valor if isinstance(valor, dict) else {}
+def criar_fluxo(modelo):
+    cadeia = PROMPT | modelo
+
+    def explicar(estado: Estado):
+        return {"resposta": cadeia.invoke({"trecho": estado["trecho"]})}
+
+    grafo = StateGraph(Estado)
+    grafo.add_node("explicar", explicar)
+    grafo.add_edge(START, "explicar")
+    grafo.add_edge("explicar", END)
+    return grafo.compile()
 
 
-def lista(valor):
-    return valor if isinstance(valor, list) else []
-
-
-def primeiro_objeto(valor):
-    itens = lista(valor)
-    return objeto(itens[0]) if itens else {}
-
-
-def tokens(valor):
-    return valor if type(valor) is int and valor >= 0 else None
-
-
-def montar_requisicao(config, trecho):
-    cabecalhos = {"Content-Type": "application/json", "Accept": "application/json"}
-    if config.provedor == "gemini":
-        modelo = quote(config.modelo.removeprefix("models/"), safe="")
-        url = f"{config.url_base}/models/{modelo}:generateContent"
-        cabecalhos["x-goog-api-key"] = config.chave
-        corpo = {
-            "systemInstruction": {"parts": [{"text": INSTRUCAO}]},
-            "contents": [{"role": "user", "parts": [{"text": trecho}]}],
-            "generationConfig": {"temperature": 0.2},
-        }
-    else:
-        url = f"{config.url_base}/chat/completions"
-        if config.chave:
-            cabecalhos["Authorization"] = f"Bearer {config.chave}"
-        corpo = {
-            "model": config.modelo,
-            "messages": [
-                {"role": "system", "content": INSTRUCAO},
-                {"role": "user", "content": trecho},
-            ],
-            "stream": False,
-        }
-    dados = json.dumps(corpo, ensure_ascii=False).encode("utf-8")
-    return Request(url, data=dados, headers=cabecalhos, method="POST")
-
-
-def extrair_resposta(dados, provedor, status):
-    if provedor == "gemini":
-        candidato = primeiro_objeto(dados.get("candidates"))
-        partes = lista(objeto(candidato.get("content")).get("parts"))
-        textos = [
-            parte["text"]
-            for parte in partes
-            if isinstance(parte, dict)
-            and isinstance(parte.get("text"), str)
-            and not parte.get("thought")
-        ]
-        texto = "\n".join(textos) if candidato.get("finishReason") in (None, "STOP") else ""
-        uso = objeto(dados.get("usageMetadata"))
-        entrada = tokens(uso.get("promptTokenCount"))
-        candidato_tokens = tokens(uso.get("candidatesTokenCount"))
-        raciocinio = tokens(uso.get("thoughtsTokenCount", 0))
-        saida = (
-            candidato_tokens + raciocinio
-            if candidato_tokens is not None and raciocinio is not None
-            else None
-        )
-    else:
-        escolha = primeiro_objeto(dados.get("choices"))
-        conteudo = objeto(escolha.get("message")).get("content")
-        texto = conteudo if escolha.get("finish_reason") in (None, "stop") else ""
-        uso = objeto(dados.get("usage"))
-        entrada = tokens(uso.get("prompt_tokens"))
-        saida = tokens(uso.get("completion_tokens"))
-    return Resposta(texto.strip() if isinstance(texto, str) else "", entrada, saida, status)
-
-
-def erro_http(erro, provedor):
-    status = erro.code
-    if provedor == "gemini" and status == 400:
-        try:
-            dados = objeto(json.loads(erro.read(65536)))
-            detalhes = lista(objeto(dados.get("error")).get("details"))
-            if any(objeto(item).get("reason") == "API_KEY_INVALID" for item in detalhes):
-                return ErroAPI("authentication", status)
-        except (ValueError, OSError, HTTPException, RecursionError):
-            pass
+def classificar_status(status):
     tipos = {
-        401: "authentication",
-        403: "authentication",
-        404: "not_found",
-        408: "timeout",
-        429: "rate_limit",
-        504: "timeout",
+        401: "authentication", 403: "authentication", 404: "not_found",
+        408: "timeout", 429: "rate_limit", 504: "timeout",
     }
-    return ErroAPI(tipos.get(status, "unavailable" if status >= 500 else "request_rejected"), status)
+    return tipos.get(status, "unavailable" if status >= 500 else "request_rejected")
 
 
 def solicitar_comentario(config, trecho):
-    requisicao = montar_requisicao(config, trecho)
-    handlers = [SemRedirecionamento()]
-    if urlsplit(config.url_base).hostname in HOSTS_LOCAIS:
-        handlers.append(ProxyHandler({}))
-    cliente = build_opener(*handlers)
-    status = None
-    try:
-        with cliente.open(requisicao, timeout=config.timeout) as resposta:
-            status = resposta.status
-            dados = json.load(resposta)
-    except HTTPError as erro:
-        with erro:
-            raise erro_http(erro, config.provedor) from None
-    except URLError as erro:
-        tipo = "timeout" if isinstance(erro.reason, TimeoutError) else "network"
-        raise ErroAPI(tipo) from None
-    except TimeoutError:
-        raise ErroAPI("timeout", status) from None
-    except (OSError, HTTPException):
-        raise ErroAPI("network", status) from None
-    except (ValueError, RecursionError):
-        raise ErroAPI("invalid_response", status) from None
-    if not isinstance(dados, dict):
-        raise ErroAPI("invalid_response", status)
-    return extrair_resposta(dados, config.provedor, status)
+    status_http = None
+
+    def registrar_status(resposta):
+        nonlocal status_http
+        status_http = resposta.status_code
+
+    local = urlsplit(config.url_base).hostname in {"localhost", "127.0.0.1", "::1"}
+    with httpx.Client(
+        follow_redirects=False,
+        trust_env=not local,
+        event_hooks={"response": [registrar_status]},
+    ) as cliente:
+        modelo = ChatOpenAI(
+            model=config.modelo,
+            api_key=config.chave,
+            base_url=config.url_base,
+            timeout=config.timeout,
+            max_retries=0,
+            use_responses_api=False,
+            http_client=cliente,
+        )
+        try:
+            with tracing_context(enabled=False):
+                resposta = criar_fluxo(modelo).invoke({"trecho": trecho})["resposta"]
+        except APITimeoutError:
+            raise ErroAPI("timeout", status_http) from None
+        except APIConnectionError:
+            raise ErroAPI("network", status_http) from None
+        except APIStatusError as erro:
+            raise ErroAPI(classificar_status(erro.status_code), erro.status_code) from None
+        except (APIError, ValueError, TypeError, AttributeError, IndexError):
+            raise ErroAPI("invalid_response", status_http) from None
+
+    texto = resposta.content
+    if resposta.response_metadata.get("finish_reason") not in (None, "stop"):
+        texto = ""
+    uso = resposta.response_metadata.get("token_usage") or {}
+    entrada = contar(uso.get("prompt_tokens", uso.get("input_tokens")))
+    saida = contar(uso.get("completion_tokens", uso.get("output_tokens")))
+    custo_ticks = None
+    if config.provedor == "grok":
+        custo_ticks = contar(uso.get("cost_in_usd_ticks"))
+        total = contar(uso.get("total_tokens"))
+        if entrada is not None and saida is not None and total is not None:
+            # Grok pode reportar tokens de raciocínio separadamente na resposta.
+            saida = max(saida, total - entrada)
+    return Resposta(
+        texto.strip() if isinstance(texto, str) else "",
+        entrada,
+        saida,
+        status_http,
+        custo_ticks,
+    )
+
+
+def contar(valor):
+    return valor if type(valor) is int and valor >= 0 else None

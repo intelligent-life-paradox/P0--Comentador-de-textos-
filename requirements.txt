@@ -1,0 +1,6 @@
+httpx==0.29.0
+langchain-core==1.9.2
+langchain-openai==1.8.8
+langgraph==1.2.25
+langsmith==0.16.9
+openai==3.66.0
