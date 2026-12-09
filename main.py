@@ -2,18 +2,25 @@
 
 import json
 import os
+import re
 import sys
+import unicodedata
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from time import perf_counter
+from uuid import uuid4
 
 from api_llm import ErroAPI, solicitar_comentario
 from comentador import comentario_valido, ler_trecho
 from configuracao import ErroConfiguracao, carregar_configuracao
 
 
-ARQUIVO_LOG = Path(__file__).with_name("p0-chamadas.log")
+PASTA_RESPOSTAS = Path(__file__).with_name("respostas")
+PALAVRAS_DE_PEDIDO = frozenset(
+    "a ao as com compare da das de do dos e em entre explique faca iniciante me "
+    "na nas no nos o os para pede pedido por que se sobre um uma".split()
+)
 
 
 def estimar_custo(tarifas, resposta):
@@ -31,13 +38,13 @@ def estimar_custo(tarifas, resposta):
     return format(valor, ".9f"), "estimated"
 
 
-def registrar_chamada(erros, config, inicio, resposta, falha):
+def montar_registro(config, inicio, resposta, falha):
     if resposta is None:
         custo, origem_custo = None, "usage_unavailable"
     else:
         custo, origem_custo = estimar_custo(config.tarifas, resposta)
 
-    evento = {
+    return {
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         "event": "llm_call",
         "status": "error" if falha else "ok",
@@ -51,10 +58,29 @@ def registrar_chamada(erros, config, inicio, resposta, falha):
         "cost_status": origem_custo,
         "error_type": falha.tipo if falha else None,
     }
-    print(json.dumps(evento), file=erros, flush=True)
 
 
-def executar(entrada, saida, erros, ambiente):
+def nome_assunto(trecho):
+    normalizado = unicodedata.normalize("NFKD", trecho.lower())
+    sem_acentos = "".join(letra for letra in normalizado if not unicodedata.combining(letra))
+    palavras = re.findall(r"[a-z0-9]+", sem_acentos)
+    relevantes = [palavra for palavra in palavras if palavra not in PALAVRAS_DE_PEDIDO]
+    return "-".join(relevantes[:5])[:48].rstrip("-") or "pergunta"
+
+
+def salvar_resultado(pasta, evento, texto, assunto):
+    horario = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H-%M-%SZ")
+    identificador = uuid4().hex
+    nome_base = f"{assunto}_{horario}_{identificador[:12]}"
+    evento["request_id"] = identificador
+    log = pasta / "logs" / f"{nome_base}.json"
+    log.write_text(json.dumps(evento, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if texto is not None:
+        resposta = pasta / "respostas_IA" / f"{nome_base}.md"
+        resposta.write_text(texto + "\n", encoding="utf-8")
+
+
+def executar(entrada, saida, erros, ambiente, pasta_respostas=None):
     trecho = ler_trecho(entrada, saida)
     if not trecho:
         print("Informe um texto ou conceito para explicar.", file=saida)
@@ -65,6 +91,14 @@ def executar(entrada, saida, erros, ambiente):
         print(erro, file=saida)
         return 2
 
+    if pasta_respostas is not None:
+        try:
+            (pasta_respostas / "logs").mkdir(parents=True, exist_ok=True)
+            (pasta_respostas / "respostas_IA").mkdir(parents=True, exist_ok=True)
+        except OSError:
+            print(f"Não foi possível preparar a pasta {pasta_respostas}.", file=erros)
+            return 2
+
     inicio = perf_counter()
     resposta = None
     falha = None
@@ -74,7 +108,17 @@ def executar(entrada, saida, erros, ambiente):
             raise ErroAPI("invalid_response", resposta.status_http)
     except ErroAPI as erro:
         falha = erro
-    registrar_chamada(erros, config, inicio, resposta, falha)
+    evento = montar_registro(config, inicio, resposta, falha)
+    if pasta_respostas is None:
+        print(json.dumps(evento), file=erros, flush=True)
+    else:
+        try:
+            assunto = nome_assunto(trecho.replace(config.chave, " "))
+            texto = resposta.texto if falha is None else None
+            salvar_resultado(pasta_respostas, evento, texto, assunto)
+        except OSError:
+            print(f"Não foi possível salvar todos os arquivos em {pasta_respostas}.", file=erros)
+            return 2
 
     if falha:
         print(falha, file=saida)
@@ -83,15 +127,5 @@ def executar(entrada, saida, erros, ambiente):
     return 0
 
 
-def executar_terminal(entrada, saida, erros, ambiente, caminho_log=ARQUIVO_LOG):
-    try:
-        log = caminho_log.open("a", encoding="utf-8")
-    except OSError:
-        print(f"Não foi possível abrir o log em {caminho_log}.", file=erros)
-        return 2
-    with log:
-        return executar(entrada, saida, log, ambiente)
-
-
 if __name__ == "__main__":
-    raise SystemExit(executar_terminal(sys.stdin, sys.stdout, sys.stderr, os.environ))
+    raise SystemExit(executar(sys.stdin, sys.stdout, sys.stderr, os.environ, PASTA_RESPOSTAS))

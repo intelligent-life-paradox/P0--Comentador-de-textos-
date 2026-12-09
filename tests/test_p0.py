@@ -8,7 +8,7 @@ from threading import Event, Thread
 from unittest.mock import patch
 
 from configuracao import PROVEDORES, carregar_configuracao
-from main import executar, executar_terminal
+from main import executar
 
 
 PEDIDO = "Explique em inglês para um iniciante.\nTexto: O custo de oportunidade existe."
@@ -123,20 +123,88 @@ class TesteP0(unittest.TestCase):
         self.assertEqual(evento["provider"], "groq")
         self.assertEqual(evento["cost_status"], "estimated")
 
-    def test_terminal_acumula_logs_de_sucesso_e_falha_no_mesmo_arquivo(self):
+    def test_terminal_salva_as_tres_respostas_markdown_e_logs_separados(self):
+        tabela = (
+            "| Critério | Flow Matching | Difusão |\n"
+            "| --- | --- | --- |\n"
+            "| Treino | Aprende um campo de velocidades | Aprende a reverter ruído |"
+        )
+        casos = (
+            ("Explique o ser puro em Hegel.", "Hegel discute o ser sem determinações."),
+            ("Compare Flow Matching e difusão em uma tabela Markdown.", tabela),
+            ("Explique a hipótese de Riemann.", "A conjectura trata dos zeros não triviais."),
+        )
         with TemporaryDirectory() as pasta:
-            log = Path(pasta, "p0-chamadas.log")
-            with patch.dict(PROVEDORES, {"grok": (self.url, "XAI_API_KEY")}):
-                for status, esperado in ((200, 0), (503, 1)):
-                    self.servidor.status = status
-                    codigo = executar_terminal(
-                        StringIO(PEDIDO), StringIO(), StringIO(), self.ambiente, log,
+            raiz = Path(pasta)
+            ambiente = self.ambiente | {
+                "LLM_PROVIDER": "groq",
+                "GROQ_API_KEY": "credencial-groq",
+                "LLM_MODEL": "openai/gpt-oss-20b",
+            }
+            segunda = self.servidor.resposta["choices"][0]["message"]
+            esperadas = set()
+            with patch.dict(PROVEDORES, {"groq": (self.url, "GROQ_API_KEY")}):
+                for pedido, explicacao in casos:
+                    conteudo = (
+                        f"## Em palavras simples\n\n{explicacao}\n\n"
+                        "## Termos importantes\n\n**Conceito:** explicação.\n\n"
+                        "## Um exemplo\n\nExemplo prático."
                     )
-                    self.assertEqual(codigo, esperado)
-            eventos = [json.loads(linha) for linha in log.read_text(encoding="utf-8").splitlines()]
-            self.assertEqual([evento["status"] for evento in eventos], ["ok", "error"])
-            self.assertEqual([evento["http_status"] for evento in eventos], [200, 503])
-            self.assertEqual(eventos[0]["cost_usd"], "0.000130000")
+                    segunda["content"] = conteudo
+                    saida, erros = StringIO(), StringIO()
+                    codigo = executar(StringIO(pedido), saida, erros, ambiente, raiz)
+                    self.assertEqual(codigo, 0)
+                    self.assertEqual(saida.getvalue(), conteudo + "\n")
+                    self.assertEqual(erros.getvalue(), "")
+                    esperadas.add(conteudo + "\n")
+
+            logs = {arq.stem: arq for arq in (raiz / "logs").glob("*.json")}
+            respostas = {arq.stem: arq for arq in (raiz / "respostas_IA").glob("*.md")}
+            self.assertEqual(len(logs), 3)
+            self.assertEqual(logs.keys(), respostas.keys())
+            self.assertEqual(
+                {arq.read_text(encoding="utf-8") for arq in respostas.values()}, esperadas,
+            )
+            assuntos = {nome.split("_", 1)[0] for nome in logs}
+            self.assertEqual(assuntos, {
+                "ser-puro-hegel",
+                "flow-matching-difusao-tabela-markdown",
+                "hipotese-riemann",
+            })
+            for nome, arq in logs.items():
+                registro = arq.read_text(encoding="utf-8")
+                evento = json.loads(registro)
+                self.assertTrue(nome.endswith("_" + evento["request_id"][:12]))
+                self.assertEqual(evento["provider"], "groq")
+                self.assertEqual(evento["model"], "openai/gpt-oss-20b")
+                self.assertEqual(evento["http_status"], 200)
+                self.assertEqual(evento["cost_usd"], "0.000130000")
+                self.assertGreaterEqual(evento["duration_ms"], 0)
+                for privado in ("credencial-groq", *[pedido for pedido, _ in casos]):
+                    self.assertNotIn(privado, registro)
+
+    def test_terminal_salva_apenas_o_log_quando_a_chamada_falha(self):
+        self.servidor.status = 503
+        with TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            with patch.dict(PROVEDORES, {"grok": (self.url, "XAI_API_KEY")}):
+                codigo = executar(StringIO(PEDIDO), StringIO(), StringIO(), self.ambiente, raiz)
+            self.assertEqual(codigo, 1)
+            log, = (raiz / "logs").glob("*.json")
+            self.assertEqual(json.loads(log.read_text(encoding="utf-8"))["http_status"], 503)
+            self.assertEqual(list((raiz / "respostas_IA").glob("*.md")), [])
+
+    def test_pergunta_repetida_nao_sobrescreve_nem_expoe_a_chave_no_nome(self):
+        with TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            with patch.dict(PROVEDORES, {"grok": (self.url, "XAI_API_KEY")}):
+                for _ in range(2):
+                    codigo = executar(
+                        StringIO("credencial-teste"), StringIO(), StringIO(), self.ambiente, raiz,
+                    )
+                    self.assertEqual(codigo, 0)
+            arquivos = list((raiz / "respostas_IA").glob("pergunta_*.md"))
+            self.assertEqual(len(arquivos), 2)
 
     def test_entrada_e_configuracao_invalidas_nao_chamam_a_api(self):
         for pedido, ambiente, mensagem in (

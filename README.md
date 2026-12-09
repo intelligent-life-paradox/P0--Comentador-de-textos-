@@ -52,25 +52,27 @@ $env:LLM_INPUT_USD_PER_1M = Read-Host 'Tarifa de entrada'
 $env:LLM_OUTPUT_USD_PER_1M = Read-Host 'Tarifa de saida'
 & $pythonP0 -X utf8 main.py
 $LASTEXITCODE
-Get-Content p0-chamadas.log | ConvertFrom-Json
+Get-ChildItem respostas/logs -Filter *.json
 ```
 
 A entrada interativa recebe uma linha. Para vários parágrafos, salve o pedido em UTF-8 e rode `Get-Content -Raw -Encoding utf8 trecho.txt | & $pythonP0 -X utf8 main.py`. As chaves ficam no ambiente da sessão. O programa não carrega arquivos `.env`.
 
 ## Testar com um modelo real
 
-Em cada sucesso, procure as seções **Em palavras simples**, **Termos importantes** e **Um exemplo**. Rode uma vez por caso.
+Rode `python main.py` com a `.venv` ativa uma vez por caso e cole o pedido em uma linha. Em cada sucesso, abra o Markdown gerado e confira **Em palavras simples**, **Termos importantes** e **Um exemplo**.
 
 | Caso | Pedido | O que conferir |
 | --- | --- | --- |
-| Hegel | Cole um trecho difícil da sua edição e acrescente “Explique para um iniciante. Qual é a ideia central?”. Para testar um conceito, peça uma explicação da dialética do senhor e do escravo. | Preserva o argumento do trecho, explica os termos e identifica os limites da analogia. |
-| Economia | “Por que o custo de oportunidade pode existir mesmo em uma escolha que não envolve dinheiro?” | Identifica a melhor alternativa sacrificada e ilustra com uma decisão cotidiana. |
-| Outro idioma | “Explain in English for a beginner: What is the difference between nominal and real wages?” | O corpo da resposta está em inglês e o exemplo mostra como a inflação muda o poder de compra. |
+| Hegel | Explique para um iniciante por que, no início da `Ciência da Lógica`, Hegel aproxima o ser puro do nada puro. O que significa “sem determinação”? Dê um exemplo e explique o limite da analogia. | Esclarece o que significa abstrair toda determinação e apresenta uma analogia com seus limites. |
+| Flow Matching e difusão | Compare Flow Matching e modelos de difusão para um iniciante. Faça uma tabela Markdown com objetivo do treino, caminho entre ruído e dados e geração. Inclua uma semelhança e um exemplo. | A tabela abre no visualizador Markdown e a comparação identifica diferenças e pontos em comum. |
+| Hipótese de Riemann | Explique a hipótese de Riemann para um iniciante. Defina zero não trivial da zeta e a reta de parte real 1/2, explique a relação com números primos e dê uma analogia. | Identifica os zeros não triviais e distingue a conjectura de um resultado demonstrado. |
 | Entrada vazia | Pressione Enter sem digitar. | Mensagem pedindo um texto ou conceito, código `2` e nenhuma chamada. |
 
-O comentário aparece no terminal. Cada tentativa de chamar a API acrescenta uma linha JSON a `p0-chamadas.log` na pasta do projeto, com duração, status, tokens e custo. A chave, o pedido e o comentário ficam fora desse log. Confira `status: ok` e o cálculo em USD: `(tokens de entrada × tarifa de entrada + tokens de saída × tarifa de saída) / 1.000.000`. Quando o Grok informa o custo cobrado, o programa usa esse valor e indica `provider_reported`. A estimativa por tarifas desconsidera descontos de cache e impostos. Se faltarem métricas ou preços, o log traz `cost_usd: null` e informa o motivo em `cost_status`.
+O comentário aparece no terminal. Cada tentativa de chamar a API cria um JSON próprio em `respostas/logs/`. Quando a resposta é válida, o programa também grava um Markdown em `respostas/respostas_IA/` com o mesmo nome base. Em caso de falha de API, apenas o JSON é salvo. A pasta `respostas/` é criada na primeira chamada e é ignorada pelo Git.
 
-Para a entrega, copie para `docs/evidencias-p0.md` as linhas dos testes que quer apresentar, junto do pedido usado e de uma breve avaliação da explicação. O log completo fica na sua máquina e os arquivos `.log` são ignorados pelo Git.
+O nome começa com palavras do assunto. Por exemplo, `hipotese-riemann_2026-12-08_22-00-00Z_a1b2c3d4e5f6.md`. A data em UTC e o identificador distinguem respostas de perguntas repetidas.
+
+O JSON registra o identificador da chamada, o provedor, o modelo, a duração em milissegundos, o status, os tokens e o custo. A chave, o pedido e o comentário ficam fora do JSON. Confira `status: ok` e o cálculo em USD: `(tokens de entrada × tarifa de entrada + tokens de saída × tarifa de saída) / 1.000.000`. Quando o Grok informa o custo cobrado, o programa usa esse valor e indica `provider_reported`. A estimativa por tarifas desconsidera descontos de cache e impostos. Se faltarem métricas ou preços, o log traz `cost_usd: null` e indica o motivo em `cost_status`.
 
 [Como o Grok informa o custo](https://docs.grok.com/developers/cost-tracking)
 
