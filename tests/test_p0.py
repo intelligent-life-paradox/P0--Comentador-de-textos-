@@ -2,11 +2,13 @@ import json
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from unittest.mock import patch
 
 from configuracao import PROVEDORES, carregar_configuracao
-from main import executar
+from main import executar, executar_terminal
 
 
 PEDIDO = "Explique em inglês para um iniciante.\nTexto: O custo de oportunidade existe."
@@ -120,6 +122,21 @@ class TesteP0(unittest.TestCase):
         self.assertEqual(corpo["model"], "openai/gpt-oss-20b")
         self.assertEqual(evento["provider"], "groq")
         self.assertEqual(evento["cost_status"], "estimated")
+
+    def test_terminal_acumula_logs_de_sucesso_e_falha_no_mesmo_arquivo(self):
+        with TemporaryDirectory() as pasta:
+            log = Path(pasta, "p0-chamadas.log")
+            with patch.dict(PROVEDORES, {"grok": (self.url, "XAI_API_KEY")}):
+                for status, esperado in ((200, 0), (503, 1)):
+                    self.servidor.status = status
+                    codigo = executar_terminal(
+                        StringIO(PEDIDO), StringIO(), StringIO(), self.ambiente, log,
+                    )
+                    self.assertEqual(codigo, esperado)
+            eventos = [json.loads(linha) for linha in log.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([evento["status"] for evento in eventos], ["ok", "error"])
+            self.assertEqual([evento["http_status"] for evento in eventos], [200, 503])
+            self.assertEqual(eventos[0]["cost_usd"], "0.000130000")
 
     def test_entrada_e_configuracao_invalidas_nao_chamam_a_api(self):
         for pedido, ambiente, mensagem in (

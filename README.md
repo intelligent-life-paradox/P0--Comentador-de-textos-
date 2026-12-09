@@ -50,12 +50,12 @@ Para calcular o custo quando o provedor não o informar, preencha as tarifas em 
 ```powershell
 $env:LLM_INPUT_USD_PER_1M = Read-Host 'Tarifa de entrada'
 $env:LLM_OUTPUT_USD_PER_1M = Read-Host 'Tarifa de saida'
-& $pythonP0 -X utf8 main.py 2> p0.log
+& $pythonP0 -X utf8 main.py
 $LASTEXITCODE
-Get-Content p0.log | ConvertFrom-Json
+Get-Content p0-chamadas.log | ConvertFrom-Json
 ```
 
-A entrada interativa recebe uma linha. Para vários parágrafos, salve o pedido em UTF-8 e rode `Get-Content -Raw -Encoding utf8 trecho.txt | & $pythonP0 -X utf8 main.py 2> p0.log`. As chaves ficam no ambiente da sessão. O programa não carrega arquivos `.env`.
+A entrada interativa recebe uma linha. Para vários parágrafos, salve o pedido em UTF-8 e rode `Get-Content -Raw -Encoding utf8 trecho.txt | & $pythonP0 -X utf8 main.py`. As chaves ficam no ambiente da sessão. O programa não carrega arquivos `.env`.
 
 ## Testar com um modelo real
 
@@ -68,7 +68,9 @@ Em cada sucesso, procure as seções **Em palavras simples**, **Termos important
 | Outro idioma | “Explain in English for a beginner: What is the difference between nominal and real wages?” | O corpo da resposta está em inglês e o exemplo mostra como a inflação muda o poder de compra. |
 | Entrada vazia | Pressione Enter sem digitar. | Mensagem pedindo um texto ou conceito, código `2` e nenhuma chamada. |
 
-O comentário aparece na saída normal. Cada tentativa gera uma linha JSON em `stderr` com duração, status, tokens e custo. A chave, o pedido e o comentário ficam fora desse log. Confira `status: ok` e o cálculo em USD: `(tokens de entrada × tarifa de entrada + tokens de saída × tarifa de saída) / 1.000.000`. Quando o Grok informa o custo cobrado, o programa usa esse valor e indica `provider_reported`. A estimativa por tarifas desconsidera descontos de cache e impostos. Se faltarem métricas ou preços, o log traz `cost_usd: null` e informa o motivo em `cost_status`.
+O comentário aparece no terminal. Cada tentativa de chamar a API acrescenta uma linha JSON a `p0-chamadas.log` na pasta do projeto, com duração, status, tokens e custo. A chave, o pedido e o comentário ficam fora desse log. Confira `status: ok` e o cálculo em USD: `(tokens de entrada × tarifa de entrada + tokens de saída × tarifa de saída) / 1.000.000`. Quando o Grok informa o custo cobrado, o programa usa esse valor e indica `provider_reported`. A estimativa por tarifas desconsidera descontos de cache e impostos. Se faltarem métricas ou preços, o log traz `cost_usd: null` e informa o motivo em `cost_status`.
+
+Para a entrega, copie para `docs/evidencias-p0.md` as linhas dos testes que quer apresentar, junto do pedido usado e de uma breve avaliação da explicação. O log completo fica na sua máquina e os arquivos `.log` são ignorados pelo Git.
 
 [Como o Grok informa o custo](https://docs.grok.com/developers/cost-tracking)
 

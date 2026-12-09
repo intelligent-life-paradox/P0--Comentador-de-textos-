@@ -5,11 +5,15 @@ import os
 import sys
 from datetime import datetime, timezone
 from decimal import Decimal
+from pathlib import Path
 from time import perf_counter
 
 from api_llm import ErroAPI, solicitar_comentario
 from comentador import comentario_valido, ler_trecho
 from configuracao import ErroConfiguracao, carregar_configuracao
+
+
+ARQUIVO_LOG = Path(__file__).with_name("p0-chamadas.log")
 
 
 def estimar_custo(tarifas, resposta):
@@ -79,5 +83,15 @@ def executar(entrada, saida, erros, ambiente):
     return 0
 
 
+def executar_terminal(entrada, saida, erros, ambiente, caminho_log=ARQUIVO_LOG):
+    try:
+        log = caminho_log.open("a", encoding="utf-8")
+    except OSError:
+        print(f"Não foi possível abrir o log em {caminho_log}.", file=erros)
+        return 2
+    with log:
+        return executar(entrada, saida, log, ambiente)
+
+
 if __name__ == "__main__":
-    raise SystemExit(executar(sys.stdin, sys.stdout, sys.stderr, os.environ))
+    raise SystemExit(executar_terminal(sys.stdin, sys.stdout, sys.stderr, os.environ))
