@@ -7,6 +7,7 @@ from math import isfinite
 
 PROVEDORES = {
     "grok": ("https://api.x.ai/v1", "XAI_API_KEY"),
+    "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
     "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY"),
 }
 
@@ -42,7 +43,7 @@ def ler_tarifas(ambiente):
 def carregar_configuracao(ambiente):
     provedor = ambiente.get("LLM_PROVIDER", "grok").strip().lower()
     if provedor not in PROVEDORES:
-        raise ErroConfiguracao("Use grok ou openai em LLM_PROVIDER.")
+        raise ErroConfiguracao("Use grok, groq ou openai em LLM_PROVIDER.")
     url, nome_chave = PROVEDORES[provedor]
     chave = ambiente.get(nome_chave, "").strip()
     modelo = ambiente.get("LLM_MODEL", "").strip()

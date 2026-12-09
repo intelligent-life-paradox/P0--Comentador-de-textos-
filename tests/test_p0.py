@@ -104,10 +104,28 @@ class TesteP0(unittest.TestCase):
         self.assertEqual(evento["provider"], "openai")
         self.assertEqual(self.servidor.chamadas[0][1], "Bearer chave-openai")
 
+    def test_groq_usa_seu_endpoint_e_sua_propria_chave(self):
+        ambiente = self.ambiente | {
+            "LLM_PROVIDER": "groq",
+            "GROQ_API_KEY": "chave-groq",
+            "LLM_MODEL": "openai/gpt-oss-20b",
+        }
+        config = carregar_configuracao(ambiente)
+        self.assertEqual(config.url_base, "https://api.groq.com/openai/v1")
+        codigo, _, evento = self.executar_cli(ambiente=ambiente)
+        self.assertEqual(codigo, 0)
+        caminho, chave, corpo = self.servidor.chamadas[0]
+        self.assertEqual(caminho, "/v1/chat/completions")
+        self.assertEqual(chave, "Bearer chave-groq")
+        self.assertEqual(corpo["model"], "openai/gpt-oss-20b")
+        self.assertEqual(evento["provider"], "groq")
+        self.assertEqual(evento["cost_status"], "estimated")
+
     def test_entrada_e_configuracao_invalidas_nao_chamam_a_api(self):
         for pedido, ambiente, mensagem in (
             ("  \n", self.ambiente, "Informe um"),
             (PEDIDO, {}, "XAI_API_KEY"),
+            (PEDIDO, {"LLM_PROVIDER": "groq"}, "GROQ_API_KEY"),
             (PEDIDO, {"LLM_PROVIDER": "openai"}, "OPENAI_API_KEY"),
             (PEDIDO, self.ambiente | {"LLM_MODEL": ""}, "LLM_MODEL"),
             (PEDIDO, self.ambiente | {"LLM_OUTPUT_USD_PER_1M": ""}, "tarifas"),

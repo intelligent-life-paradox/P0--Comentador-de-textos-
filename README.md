@@ -2,7 +2,7 @@
 
 Explica no terminal um trecho difícil ou um conceito. Você pode colar texto em qualquer idioma e indicar o que quer entender. A resposta traz um resumo das ideias, os termos essenciais e um exemplo cotidiano. O corpo sai em português por padrão ou no idioma pedido.
 
-O LangChain monta o prompt e chama o modelo. O LangGraph executa um único nó de explicação. Cada pedido faz uma chamada ao Grok ou à OpenAI. [Descrição pública do P0](https://softexcps.org.br/trendsia/)
+O LangChain monta o prompt e chama o modelo. O LangGraph executa um único nó de explicação. Cada pedido faz uma chamada ao Grok, à Groq ou à OpenAI. [Descrição pública do P0](https://softexcps.org.br/trendsia/)
 
 ## Instalar e testar sem chave
 
@@ -35,6 +35,14 @@ $env:XAI_API_KEY = Read-Host -MaskInput 'Chave da API Grok'
 $env:LLM_PROVIDER = 'openai'
 $env:LLM_MODEL = 'gpt-5.4-mini'
 $env:OPENAI_API_KEY = Read-Host -MaskInput 'Chave da API OpenAI'
+```
+
+**Groq** · [API](https://console.groq.com/docs/openai) · [Modelo e preços](https://console.groq.com/docs/model/openai/gpt-oss-20b)
+
+```powershell
+$env:LLM_PROVIDER = 'groq'
+$env:LLM_MODEL = 'openai/gpt-oss-20b'
+$env:GROQ_API_KEY = Read-Host -MaskInput 'Chave da API Groq'
 ```
 
 Para calcular o custo quando o provedor não o informar, preencha as tarifas em **USD por milhão de tokens**, com ponto decimal. No Grok, você pode deixar esses campos em branco se a resposta da API informar o custo. Atualize ambas ao trocar de modelo. Depois de iniciar o programa, digite o pedido e pressione Enter.
