@@ -8,4 +8,4 @@ O P0 ajuda uma pessoa sem formação no assunto a compreender um trecho difícil
 - Preservar o sentido e as ressalvas. Reconhecer falta de contexto e explicar os limites de analogias quando fizer diferença.
 - Tratar falhas de API e respostas inadequadas. Registrar os metadados e a estimativa de custo sem incluir credenciais ou o conteúdo do pedido.
 
-A suíte automatizada verifica comportamento, erros, formato e custo. A leitura humana de respostas de um modelo real verifica clareza, fidelidade e utilidade do exemplo. Os casos e comandos estão no [README](../README.md#testar-com-um-modelo-real).
+A suíte automatizada verifica comportamento, erros, formato e custo. A leitura humana de respostas de um modelo real verifica clareza, fidelidade e utilidade do exemplo. Os casos e comandos estão no [README](../README.md#3-execute-os-três-casos-de-aceitação).

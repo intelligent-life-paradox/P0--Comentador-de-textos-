@@ -72,7 +72,19 @@ As variáveis valem para a sessão atual. Execute o programa na mesma aba do ter
 
 ### Configure o custo estimado
 
-Informe as tarifas de entrada e saída em **USD por milhão de tokens**. Na tabela do plano Developer da Groq consultada em 09/12/2026, `openai/gpt-oss-20b` consta com **US$ 0,17 de entrada** e **US$ 0,36 de saída**. Use a tarifa aplicável ao seu plano e ao modelo escolhido. [Tabela de modelos e tarifas da Groq](https://console.groq.com/docs/models)
+Tarifas de referência consultadas em 09/12/2026, em **USD por milhão de tokens**. Use o preço aplicável ao modelo e ao plano da sua conta.
+
+| Provedor e modelo | Entrada | Saída | Fonte |
+| --- | ---: | ---: | --- |
+| Groq · `openai/gpt-oss-20b` (Developer) | 0,17 | 0,36 | [Tabela de modelos da Groq](https://console.groq.com/docs/models) |
+| OpenAI · `gpt-5.4-mini` | 0,75 | 4,50 | [Preço e níveis de acesso da OpenAI](https://developers.openai.com/api/docs/models/gpt-5.4-mini#pricing) |
+| Grok · `grok-4.7` (contexto padrão) | 2,00 | 6,00 | [Preço de referência do Grok](https://docs.grok.com/developers/models/grok-4.7#pricing) |
+
+Na opinião do autor, a opção mais segura para testar sem gastar é o **GPT-OSS 20B (`openai/gpt-oss-20b`) pelo plano gratuito da Groq**. A Groq publica para esse plano **30 requisições por minuto, 1.000 por dia, 8.000 tokens por minuto e 200.000 tokens por dia** para o modelo. Isso dá margem para testes manuais. Confira os limites da sua conta. Atingir um deles pode causar HTTP `429`. [Limites da Groq](https://console.groq.com/docs/rate-limits) · [Planos da Groq](https://console.groq.com/docs/billing-faqs)
+
+O `gpt-5.4-mini` exige um nível de uso habilitado na API da OpenAI. O guia do `grok-4.7` orienta carregar créditos na conta da Grok. Nesses provedores, saldo esgotado ou limite de gastos pode interromper o teste. [Níveis de acesso da OpenAI](https://developers.openai.com/api/docs/models/gpt-5.4-mini#rate-limits) · [Créditos na API do Grok](https://docs.grok.com/developers/quickstart)
+
+O bloco a seguir usa as tarifas do plano Developer da Groq para estimar o **custo equivalente de tabela**. No plano gratuito, o valor estimado do log pode ser positivo mesmo para uma chamada sem cobrança. Se quiser registrar o custo zero por token do plano gratuito da sua conta, configure as duas tarifas como `0` e anote essa escolha na evidência.
 
 ```powershell
 $env:LLM_INPUT_USD_PER_1M = '0.17'
@@ -90,6 +102,15 @@ Com a `.venv` ativa, rode `python main.py` uma vez por pergunta. Cole uma linha 
 | Hegel | Explique para um iniciante por que, no início da *Ciência da Lógica*, Hegel aproxima o ser puro do nada puro. O que significa “sem determinação”? Dê um exemplo e explique o limite da analogia. | Esclarece o sentido de abstrair todas as determinações e indica o limite do exemplo. |
 | Flow Matching e difusão | Compare os dois em uma tabela Markdown com objetivo do treino, caminho entre ruído e dados e método de geração. Inclua uma semelhança e um exemplo. | A tabela renderiza no visualizador Markdown e distingue semelhanças e diferenças. |
 | Hipótese de Riemann | Explique a hipótese, os zeros não triviais da função zeta, a reta de parte real 1/2 e a relação com os números primos. Dê uma analogia. | Define os termos e distingue a conjectura de um resultado demonstrado. |
+
+### Como registrar as três chamadas reais pela Groq
+
+1. No terminal com a `.venv` ativa, configure `LLM_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-20b` e `GROQ_API_KEY` conforme a [configuração do provedor](#2-configure-o-provedor-no-terminal). Anote se usou custo equivalente de tabela ou tarifas zeradas do plano gratuito.
+2. Rode `python main.py` três vezes, uma por caso da tabela. Depois de cada execução, confira o Markdown e o JSON com o mesmo nome-base, antes de passar para a próxima pergunta.
+3. Confira `status: ok`, `http_status: 200`, o modelo, os tokens, a duração e o custo no JSON. Abra a resposta de Flow Matching na prévia Markdown do VS Code e confira se a tabela está legível e compara os três critérios pedidos.
+4. Para cada caso, registre o pedido, os nomes dos dois arquivos, os valores do log e uma frase avaliando a explicação. Para os avaliadores, inclua no PR apenas os pares revisados ou os trechos correspondentes em um documento de evidência.
+
+Um log local de Hegel já registra sucesso na Groq. O roteiro de aceitação ainda precisa associar esse caso ao Markdown revisado e registrar as execuções reais de Flow Matching e da hipótese de Riemann. Os testes automatizados cobrem a gravação dos três casos com respostas simuladas.
 
 O programa extrai o texto da resposta e aceita texto simples ou blocos textuais retornados pelo cliente do modelo. Ele valida o conteúdo das três seções e descarta respostas vazias, truncadas ou em formato inválido.
 
@@ -155,6 +176,12 @@ Está versionado um [log real da Groq](respostas/logs/qual-critica-marcos-lisboa
 }
 ```
 
-O valor do registro foi calculado com as tarifas configuradas naquela execução. Use as tarifas vigentes para novos testes.
+Os exemplos reais versionados tratam do [teorema do ponto fixo de Banach](respostas/respostas_IA/20261209T011138Z-fe86191231f844d09b5d52cc57434636.md), aplicado a uma contração, e de [uma crítica econômica de Marcos Lisboa](respostas/respostas_IA/qual-critica-marcos-lisboa-aos_2026-12-09_01-17-55Z_8fa44e65d8d7.md), ilustrada com um exemplo sobre preços e produção. Os valores nos logs correspondem às tarifas de entrada e saída configuradas na época, de US$ 0,075 e US$ 0,30 por milhão de tokens. As tarifas vigentes para novos testes estão na [tabela da Groq](https://console.groq.com/docs/models).
+
+**Nota de revisão sobre Banach.** A resposta original usa “espaço de Banach” para um espaço métrico completo em geral. O teorema do ponto fixo vale para contrações de um espaço métrico completo e não vazio em si mesmo. Um espaço de Banach é, especificamente, um espaço vetorial normado completo. [Exemplo do princípio da contração](https://math.mit.edu/~dyatlov/files/2018/stunnote.pdf#page=10) · [Definição de espaço de Banach](https://math.mit.edu/~rbm/18-102-S18/Chapter1.pdf#page=14)
+
+## Declaração de uso de IA
+
+Usei IA como apoio ao desenvolvimento do P0, incluindo tirar dúvidas, escrever os testes automatizados e redigir o README.
 
 [Contrato e critérios de aceitação](docs/missao-01-especificacao.md)
