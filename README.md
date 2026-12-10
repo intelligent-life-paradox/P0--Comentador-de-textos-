@@ -161,6 +161,21 @@ self.assertEqual(evento["error_type"], "quota_exhausted")
 self.assertIsNone(evento["cost_usd"])
 ```
 
+### Resultados observados dos testes de barreira
+
+A suíte passou com **16 testes**. A tabela registra quatro resultados observados com um servidor HTTP local de teste, sem chamadas pagas ou credenciais reais.
+
+| Caso | Mensagem no terminal | Código de saída | HTTP | `error_type` no log |
+| --- | --- | ---: | ---: | --- |
+| Entrada vazia | Informe um texto ou conceito para explicar. | `2` | — | Sem log de chamada |
+| Autenticação inválida | Confira a chave e a permissão para usar o modelo. | `1` | `401` | `authentication` |
+| Créditos esgotados | Confira o saldo de créditos e os limites de gastos no painel do provedor. | `1` | `429` | `quota_exhausted` |
+| Provedor indisponível | A API está indisponível. Tente novamente mais tarde. | `1` | `503` | `unavailable` |
+
+Nas três falhas HTTP simuladas, o JSON registrou `status: error`, `cost_usd: null` e `cost_status: usage_unavailable`. O servidor de teste retornou apenas o erro, sem métricas de uso. O teste de persistência também verifica que uma falha de API gera um JSON e deixa a pasta de respostas Markdown vazia.
+
+### Exemplo de uma chamada real
+
 Está versionado um [log real da Groq](respostas/logs/qual-critica-marcos-lisboa-aos_2026-12-09_01-17-55Z_8fa44e65d8d7.json) e sua [resposta em Markdown](respostas/respostas_IA/qual-critica-marcos-lisboa-aos_2026-12-09_01-17-55Z_8fa44e65d8d7.md). Este recorte mostra o modelo e os valores gravados na execução:
 
 ```json
