@@ -149,6 +149,8 @@ python -m unittest discover -s tests -v
 
 Trechos de [`tests/test_p0.py`](tests/test_p0.py) que conferem o processamento e os erros:
 
+No teste de sucesso, a API simulada sempre devolve a mesma explicação, com **100 tokens de entrada e 40 de saída**. Com as tarifas fixas do teste, isso resulta em **US$ 0,000130000**. As comparações exatas verificam se o programa registra o uso e calcula o custo corretamente com esses dados controlados.
+
 ```python
 self.assertEqual((codigo, saida), (0, EXPLICACAO))
 self.assertEqual((evento["input_tokens"], evento["output_tokens"]), (100, 40))
@@ -175,6 +177,8 @@ A suíte passou com **16 testes**. A tabela registra quatro resultados observado
 Nas três falhas HTTP simuladas, o JSON registrou `status: error`, `cost_usd: null` e `cost_status: usage_unavailable`. O servidor de teste retornou apenas o erro, sem métricas de uso. O teste de persistência também verifica que uma falha de API gera um JSON e deixa a pasta de respostas Markdown vazia.
 
 ### Exemplo de uma chamada real
+
+Nas chamadas reais à Groq, **os tokens de saída e o custo podem variar mesmo com a mesma pergunta**, porque o modelo pode gerar respostas de tamanhos diferentes. Para conferir a estimativa, use as contagens de tokens daquele log e as tarifas configuradas para a execução.
 
 Está versionado um [log real da Groq](respostas/logs/qual-critica-marcos-lisboa-aos_2026-12-09_01-17-55Z_8fa44e65d8d7.json) e sua [resposta em Markdown](respostas/respostas_IA/qual-critica-marcos-lisboa-aos_2026-12-09_01-17-55Z_8fa44e65d8d7.md). Este recorte mostra o modelo e os valores gravados na execução:
 
