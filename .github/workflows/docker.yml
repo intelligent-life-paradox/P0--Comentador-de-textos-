@@ -1,0 +1,46 @@
+name: Docker do P0
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - requirements.txt
+      - '*.py'
+      - 'tests/**'
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Construir a imagem Linux amd64
+        run: docker build --platform linux/amd64 --tag p0-comentador:local .
+
+      - name: Verificar o Python, as dependências e os testes
+        run: |
+          docker run --rm --network none p0-comentador:local python --version
+          docker run --rm --network none p0-comentador:local python -m pip check
+          docker run --rm --network none p0-comentador:local python -m unittest discover -s tests -v
+
+      - name: Exportar a imagem testada
+        run: |
+          docker image save --output p0-comentador-linux-amd64.tar p0-comentador:local
+          gzip -1 p0-comentador-linux-amd64.tar
+
+      - name: Disponibilizar a imagem para download
+        uses: actions/upload-artifact@v7
+        with:
+          path: p0-comentador-linux-amd64.tar.gz
+          archive: false
+          if-no-files-found: error
