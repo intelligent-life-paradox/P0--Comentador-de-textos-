@@ -1,81 +1,160 @@
 # P0 — Comentador de textos
 
-Explica no terminal um trecho difícil ou um conceito. Você pode colar texto em qualquer idioma e indicar o que quer entender. A resposta traz um resumo das ideias, os termos essenciais e um exemplo cotidiano. O corpo sai em português por padrão ou no idioma pedido.
+O Comentador explica um trecho difícil ou um conceito no terminal. Você pode enviar texto em qualquer idioma e indicar o que quer entender. A resposta traz **Em palavras simples**, **Termos importantes** e **Um exemplo**, em português por padrão ou no idioma solicitado.
 
-O LangChain monta o prompt e chama o modelo. O LangGraph executa um único nó de explicação. Cada pedido faz uma chamada ao Grok, à Groq ou à OpenAI. [Descrição pública do P0](https://softexcps.org.br/trendsia/)
+O LangChain monta o prompt e o LangGraph executa um nó de explicação. Cada pedido válido faz uma chamada de Chat Completions ao provedor escolhido. [Descrição do P0 na Softex](https://softexcps.org.br/trendsia/)
 
-## Instalar e testar sem chave
+## 1. Instale as dependências
 
-Na raiz do projeto, em PowerShell 7 com Python 3.11 ou mais recente:
+Você precisa de Git e Python 3.11 ou mais recente. A branch de avaliação é `dev`.
+
+**Windows, no PowerShell do VS Code**
 
 ```powershell
+git clone --branch dev https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-.git
+Set-Location P0--Comentador-de-textos-
 python -m venv .venv
-$pythonP0 = '.\.venv\Scripts\python.exe'
-& $pythonP0 -m pip install -r requirements.txt
-& $pythonP0 -m unittest discover -s tests -v
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pip check
 ```
 
-Os testes usam um servidor HTTP local com respostas controladas. Em Linux ou macOS, use `.venv/bin/python` e defina as variáveis com `export`.
+Se o PowerShell bloquear a ativação, use `.\.venv\Scripts\python.exe` no lugar de `python` nos comandos seguintes, inclusive na instalação. Para confirmar o interpretador ativo, execute `python -c "import sys; print(sys.executable)"` e confira que o caminho termina em `.venv\Scripts\python.exe`.
 
-## Configurar e rodar no terminal
+**Linux ou macOS, no Bash**
 
-Escolha um dos blocos na mesma sessão. Use um modelo de texto habilitado na sua conta e compatível com Chat Completions.
-
-**Grok** · [API](https://docs.grok.com/developers/model-capabilities/legacy/chat-completions) · [Modelos e preços](https://docs.grok.com/developers/models)
-
-```powershell
-$env:LLM_PROVIDER = 'grok'
-$env:LLM_MODEL = 'grok-4.7'
-$env:XAI_API_KEY = Read-Host -MaskInput 'Chave da API Grok'
+```bash
+git clone --branch dev https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-.git
+cd P0--Comentador-de-textos-
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip check
 ```
 
-**OpenAI** · [Modelo de exemplo](https://developers.openai.com/api/docs/models/gpt-5.4-mini) · [Preços](https://developers.openai.com/api/docs/pricing)
+Se o repositório já estiver clonado, abra a pasta existente e comece pela criação ou ativação da `.venv`.
 
-```powershell
-$env:LLM_PROVIDER = 'openai'
-$env:LLM_MODEL = 'gpt-5.4-mini'
-$env:OPENAI_API_KEY = Read-Host -MaskInput 'Chave da API OpenAI'
-```
+## 2. Configure o provedor no terminal
 
-**Groq** · [API](https://console.groq.com/docs/openai) · [Modelo e preços](https://console.groq.com/docs/model/openai/gpt-oss-20b)
+Crie uma chave na conta do provedor escolhido. **A Groq com `openai/gpt-oss-20b` foi usada nos testes reais registrados neste repositório.**
+
+| `LLM_PROVIDER` | Exemplo de `LLM_MODEL` | Variável da chave |
+| --- | --- | --- |
+| `groq` | `openai/gpt-oss-20b` | `GROQ_API_KEY` |
+| `grok` | `grok-4.7` | `XAI_API_KEY` |
+| `openai` | `gpt-5.4-mini` | `OPENAI_API_KEY` |
+
+[Chaves da Groq](https://console.groq.com/keys) · [Console do Grok](https://console.x.ai/) · [Chaves da OpenAI](https://platform.openai.com/api-keys)
+
+No **PowerShell**, execute o bloco e **cole a chave somente quando aparecer o pedido de entrada**. O campo é mascarado. Para outro provedor, troque os três valores iniciais conforme a tabela.
 
 ```powershell
 $env:LLM_PROVIDER = 'groq'
 $env:LLM_MODEL = 'openai/gpt-oss-20b'
-$env:GROQ_API_KEY = Read-Host -MaskInput 'Chave da API Groq'
+$nomeChave = 'GROQ_API_KEY'
+
+$chaveP0 = Read-Host 'Cole a sua chave da API' -AsSecureString
+Set-Item -Path "Env:$nomeChave" -Value ([System.Net.NetworkCredential]::new('', $chaveP0).Password)
+Remove-Variable chaveP0
 ```
 
-Para calcular o custo quando o provedor não o informar, preencha as tarifas em **USD por milhão de tokens**, com ponto decimal. No Grok, você pode deixar esses campos em branco se a resposta da API informar o custo. Atualize ambas ao trocar de modelo. Depois de iniciar o programa, digite o pedido e pressione Enter.
+No **Bash**, o exemplo equivalente para Groq é:
+
+```bash
+export LLM_PROVIDER=groq
+export LLM_MODEL=openai/gpt-oss-20b
+read -rs -p 'Cole a sua chave da API: ' GROQ_API_KEY
+printf '\n'
+export GROQ_API_KEY
+```
+
+As variáveis valem para a sessão atual. Execute o programa na mesma aba do terminal. Mantenha a chave fora dos comandos copiados para o Git e dos arquivos do repositório.
+
+### Configure o custo estimado
+
+Informe as tarifas de entrada e saída em **USD por milhão de tokens**. Na tabela do plano Developer da Groq consultada em 09/12/2026, `openai/gpt-oss-20b` consta com **US$ 0,17 de entrada** e **US$ 0,36 de saída**. Use a tarifa aplicável ao seu plano e ao modelo escolhido. [Tabela de modelos e tarifas da Groq](https://console.groq.com/docs/models)
 
 ```powershell
-$env:LLM_INPUT_USD_PER_1M = Read-Host 'Tarifa de entrada'
-$env:LLM_OUTPUT_USD_PER_1M = Read-Host 'Tarifa de saida'
-& $pythonP0 -X utf8 main.py
-$LASTEXITCODE
-Get-ChildItem respostas/logs -Filter *.json
+$env:LLM_INPUT_USD_PER_1M = '0.17'
+$env:LLM_OUTPUT_USD_PER_1M = '0.36'
 ```
 
-A entrada interativa recebe uma linha. Para vários parágrafos, salve o pedido em UTF-8 e rode `Get-Content -Raw -Encoding utf8 trecho.txt | & $pythonP0 -X utf8 main.py`. As chaves ficam no ambiente da sessão. O programa não carrega arquivos `.env`.
+No Bash, use `export LLM_INPUT_USD_PER_1M=0.17` e `export LLM_OUTPUT_USD_PER_1M=0.36`. Quando o Grok informa o custo cobrado, o registro usa o valor do provedor. Sem custo informado e sem tarifas, `cost_usd` fica `null` e `cost_status` explica o motivo. [Como o Grok informa o custo](https://docs.grok.com/developers/cost-tracking)
 
-## Testar com um modelo real
+## 3. Execute os três casos de aceitação
 
-Rode `python main.py` com a `.venv` ativa uma vez por caso e cole o pedido em uma linha. Em cada sucesso, abra o Markdown gerado e confira **Em palavras simples**, **Termos importantes** e **Um exemplo**.
+Com a `.venv` ativa, rode `python main.py` uma vez por pergunta. Cole uma linha e pressione Enter. Para enviar vários parágrafos de um arquivo UTF-8 pelo PowerShell, use `Get-Content -Raw -Encoding utf8 trecho.txt | python -X utf8 main.py`.
 
 | Caso | Pedido | O que conferir |
 | --- | --- | --- |
-| Hegel | Explique para um iniciante por que, no início da `Ciência da Lógica`, Hegel aproxima o ser puro do nada puro. O que significa “sem determinação”? Dê um exemplo e explique o limite da analogia. | Esclarece o que significa abstrair toda determinação e apresenta uma analogia com seus limites. |
-| Flow Matching e difusão | Compare Flow Matching e modelos de difusão para um iniciante. Faça uma tabela Markdown com objetivo do treino, caminho entre ruído e dados e geração. Inclua uma semelhança e um exemplo. | A tabela abre no visualizador Markdown e a comparação identifica diferenças e pontos em comum. |
-| Hipótese de Riemann | Explique a hipótese de Riemann para um iniciante. Defina zero não trivial da zeta e a reta de parte real 1/2, explique a relação com números primos e dê uma analogia. | Identifica os zeros não triviais e distingue a conjectura de um resultado demonstrado. |
-| Entrada vazia | Pressione Enter sem digitar. | Mensagem pedindo um texto ou conceito, código `2` e nenhuma chamada. |
+| Hegel | Explique para um iniciante por que, no início da *Ciência da Lógica*, Hegel aproxima o ser puro do nada puro. O que significa “sem determinação”? Dê um exemplo e explique o limite da analogia. | Esclarece o sentido de abstrair todas as determinações e indica o limite do exemplo. |
+| Flow Matching e difusão | Compare os dois em uma tabela Markdown com objetivo do treino, caminho entre ruído e dados e método de geração. Inclua uma semelhança e um exemplo. | A tabela renderiza no visualizador Markdown e distingue semelhanças e diferenças. |
+| Hipótese de Riemann | Explique a hipótese, os zeros não triviais da função zeta, a reta de parte real 1/2 e a relação com os números primos. Dê uma analogia. | Define os termos e distingue a conjectura de um resultado demonstrado. |
 
-O comentário aparece no terminal. Cada tentativa de chamar a API cria um JSON próprio em `respostas/logs/`. Quando a resposta é válida, o programa também grava um Markdown em `respostas/respostas_IA/` com o mesmo nome base. Em caso de falha de API, apenas o JSON é salvo. A pasta `respostas/` é criada na primeira chamada e é ignorada pelo Git.
+O programa extrai o texto da resposta e aceita texto simples ou blocos textuais retornados pelo cliente do modelo. Ele valida o conteúdo das três seções e descarta respostas vazias, truncadas ou em formato inválido.
 
-O nome começa com palavras do assunto. Por exemplo, `hipotese-riemann_2026-12-08_22-00-00Z_a1b2c3d4e5f6.md`. A data em UTC e o identificador distinguem respostas de perguntas repetidas.
+Cada tentativa de API gera um JSON em `respostas/logs/`. Uma resposta válida também gera um Markdown em `respostas/respostas_IA/`. Os arquivos correspondentes têm o mesmo nome-base, com assunto, horário UTC e identificador. No PowerShell, veja o último log assim:
 
-O JSON registra o identificador da chamada, o provedor, o modelo, a duração em milissegundos, o status, os tokens e o custo. A chave, o pedido e o comentário ficam fora do JSON. Confira `status: ok` e o cálculo em USD: `(tokens de entrada × tarifa de entrada + tokens de saída × tarifa de saída) / 1.000.000`. Quando o Grok informa o custo cobrado, o programa usa esse valor e indica `provider_reported`. A estimativa por tarifas desconsidera descontos de cache e impostos. Se faltarem métricas ou preços, o log traz `cost_usd: null` e indica o motivo em `cost_status`.
+```powershell
+$ultimoLog = Get-ChildItem respostas/logs -Filter *.json |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+Get-Content -Raw -LiteralPath $ultimoLog.FullName | ConvertFrom-Json |
+    Select-Object model, status, http_status, duration_ms, input_tokens, output_tokens, cost_usd, error_type
+```
 
-[Como o Grok informa o custo](https://docs.grok.com/developers/cost-tracking)
+O custo estimado é `(tokens de entrada × tarifa de entrada + tokens de saída × tarifa de saída) / 1.000.000`. Ele depende das tarifas informadas e é registrado separadamente para cada chamada. A chave, a pergunta e a resposta ficam fora do conteúdo do JSON. Os nomes dos arquivos podem conter termos do pedido. Há exemplos já versionados e o Git ignora novos arquivos gerados em `respostas/`.
 
-Códigos de saída: `0` em sucesso, `1` em erro de API ou resposta inutilizável e `2` em entrada ou configuração inválida.
+## 4. Confira o tratamento de falhas
+
+| Situação | Resultado |
+| --- | --- |
+| Entrada vazia ou chave ausente | Mensagem no terminal e código de saída `2`, antes da chamada. |
+| Chave inválida ou acesso negado (`401`, `403`) | `authentication`, com instrução para conferir chave e permissões. |
+| Conexão interrompida ou tempo limite | `network` ou `timeout`. O tempo limite padrão é de 60 segundos e pode ser ajustado com `LLM_TIMEOUT_SECONDS`. |
+| Provedor indisponível | `unavailable` para falhas de servidor e para o `498` de capacidade da Groq. Um `504` é classificado como `timeout`. |
+| Limite temporário (`429`) | `rate_limit`, com instrução para aguardar. |
+| Créditos ou limite de gastos (`429` com código de cota) | `quota_exhausted`, com instrução para conferir o painel do provedor. |
+| Resposta sem texto utilizável | `invalid_response`. O programa salva o log da tentativa sem criar um Markdown. |
+
+As falhas de chamada retornam código `1`. Uma explicação válida retorna `0`. O programa faz uma tentativa por pedido e registra uma mensagem própria, sem imprimir o corpo de erro do provedor. [Erros da Groq](https://console.groq.com/docs/errors) · [Erros da OpenAI](https://developers.openai.com/api/docs/guides/error-codes)
+
+## 5. Reproduza os testes e veja a evidência
+
+Execute os testes automatizados na raiz do projeto. Eles usam respostas controladas de um servidor HTTP local, sem credenciais reais:
+
+```text
+python -m unittest discover -s tests -v
+```
+
+Trechos de [`tests/test_p0.py`](tests/test_p0.py) que conferem o processamento e os erros:
+
+```python
+self.assertEqual((codigo, saida), (0, EXPLICACAO))
+self.assertEqual((evento["input_tokens"], evento["output_tokens"]), (100, 40))
+self.assertEqual(evento["cost_usd"], "0.000130000")
+```
+
+```python
+self.assertEqual(codigo, 1)
+self.assertEqual(evento["error_type"], "quota_exhausted")
+self.assertIsNone(evento["cost_usd"])
+```
+
+Está versionado um [log real da Groq](respostas/logs/qual-critica-marcos-lisboa-aos_2026-12-09_01-17-55Z_8fa44e65d8d7.json) e sua [resposta em Markdown](respostas/respostas_IA/qual-critica-marcos-lisboa-aos_2026-12-09_01-17-55Z_8fa44e65d8d7.md). Este recorte mostra o modelo e os valores gravados na execução:
+
+```json
+{
+  "provider": "groq",
+  "model": "openai/gpt-oss-20b",
+  "http_status": 200,
+  "duration_ms": 3291,
+  "input_tokens": 364,
+  "output_tokens": 1212,
+  "cost_usd": "0.000390900",
+  "cost_status": "estimated"
+}
+```
+
+O valor do registro foi calculado com as tarifas configuradas naquela execução. Use as tarifas vigentes para novos testes.
 
 [Contrato e critérios de aceitação](docs/missao-01-especificacao.md)

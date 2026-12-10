@@ -20,13 +20,23 @@ PROMPT = ChatPromptTemplate.from_messages([("system", INSTRUCAO), ("human", "{tr
 MENSAGENS = {
     "authentication": "Confira a chave e a permissão para usar o modelo.",
     "not_found": "Modelo não encontrado. Confira o identificador em LLM_MODEL.",
-    "rate_limit": "Limite de uso atingido. Confira a cota e tente novamente mais tarde.",
+    "quota_exhausted": "Confira o saldo de créditos e os limites de gastos no painel do provedor.",
+    "rate_limit": "Limite temporário de requisições ou tokens atingido. Aguarde e tente novamente.",
     "timeout": "A API demorou demais para responder.",
     "network": "Não foi possível conectar à API. Confira a conexão.",
     "unavailable": "A API está indisponível. Tente novamente mais tarde.",
     "request_rejected": "A API recusou a solicitação. Confira o modelo e a configuração.",
     "invalid_response": "A API não retornou uma explicação utilizável com as três seções.",
 }
+
+CODIGOS_DE_COTA = (
+    "insufficient_quota",
+    "credit_balance_exhausted",
+    "organization_spend_limit_exceeded",
+    "project_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded",
+    "organization_usage_limit_exceeded",
+)
 
 
 class ErroAPI(Exception):
@@ -63,10 +73,12 @@ def criar_fluxo(modelo):
     return grafo.compile()
 
 
-def classificar_status(status):
+def classificar_status(status, codigo=None, tipo=None):
+    if status == 429 and (codigo in CODIGOS_DE_COTA or tipo == "insufficient_quota"):
+        return "quota_exhausted"
     tipos = {
         401: "authentication", 403: "authentication", 404: "not_found",
-        408: "timeout", 429: "rate_limit", 504: "timeout",
+        408: "timeout", 429: "rate_limit", 498: "unavailable", 504: "timeout",
     }
     return tipos.get(status, "unavailable" if status >= 500 else "request_rejected")
 
@@ -101,13 +113,13 @@ def solicitar_comentario(config, trecho):
         except APIConnectionError:
             raise ErroAPI("network", status_http) from None
         except APIStatusError as erro:
-            raise ErroAPI(classificar_status(erro.status_code), erro.status_code) from None
+            tipo = classificar_status(erro.status_code, erro.code, erro.type)
+            raise ErroAPI(tipo, erro.status_code) from None
         except (APIError, ValueError, TypeError, AttributeError, IndexError):
             raise ErroAPI("invalid_response", status_http) from None
 
-    texto = resposta.content
-    if resposta.response_metadata.get("finish_reason") not in (None, "stop"):
-        texto = ""
+    terminou = resposta.response_metadata.get("finish_reason") in (None, "stop")
+    texto = resposta.text.strip() if terminou else ""
     uso = resposta.response_metadata.get("token_usage") or {}
     entrada = contar(uso.get("prompt_tokens", uso.get("input_tokens")))
     saida = contar(uso.get("completion_tokens", uso.get("output_tokens")))
@@ -119,7 +131,7 @@ def solicitar_comentario(config, trecho):
             # Grok pode reportar tokens de raciocínio separadamente na resposta.
             saida = max(saida, total - entrada)
     return Resposta(
-        texto.strip() if isinstance(texto, str) else "",
+        texto,
         entrada,
         saida,
         status_http,

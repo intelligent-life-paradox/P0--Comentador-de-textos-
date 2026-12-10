@@ -26,6 +26,9 @@ class ServidorDeTeste(BaseHTTPRequestHandler):
     def do_POST(self):
         dados = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.chamadas.append((self.path, self.headers["Authorization"], dados))
+        if self.server.desconectar:
+            self.close_connection = True
+            return
         if self.server.esperar:
             self.server.liberar.wait(timeout=3)
             return
@@ -41,6 +44,7 @@ class TesteP0(unittest.TestCase):
         servidor.status = 200
         servidor.chamadas = []
         servidor.esperar = False
+        servidor.desconectar = False
         servidor.liberar = Event()
         servidor.resposta = {
             "id": "chatcmpl-teste",
@@ -225,8 +229,9 @@ class TesteP0(unittest.TestCase):
 
     def test_erros_http_sem_retentativas_nem_detalhes_do_provedor(self):
         self.servidor.resposta = {"error": {"message": "credencial-teste"}}
-        for status, tipo in ((401, "authentication"), (404, "not_found"),
-                             (429, "rate_limit"), (503, "unavailable")):
+        for status, tipo in ((401, "authentication"), (403, "authentication"),
+                             (404, "not_found"), (429, "rate_limit"),
+                             (498, "unavailable"), (503, "unavailable")):
             with self.subTest(status=status):
                 self.servidor.status = status
                 antes = len(self.servidor.chamadas)
@@ -236,6 +241,33 @@ class TesteP0(unittest.TestCase):
                 self.assertEqual(evento["http_status"], status)
                 self.assertEqual(evento["error_type"], tipo)
                 self.assertNotIn("credencial-teste", saida)
+
+    def test_429_com_creditos_esgotados_ou_limite_de_gastos(self):
+        self.servidor.status = 429
+        for erro in (
+            {"code": "credit_balance_exhausted"},
+            {"code": "project_spend_limit_exceeded"},
+            {"type": "insufficient_quota"},
+        ):
+            with self.subTest(erro=erro):
+                self.servidor.resposta = {
+                    "error": {"message": "detalhe privado do provedor", **erro},
+                }
+                codigo, saida, evento = self.executar_cli()
+                self.assertEqual(codigo, 1)
+                self.assertEqual(evento["error_type"], "quota_exhausted")
+                self.assertIsNone(evento["cost_usd"])
+                self.assertIn("saldo", saida)
+                self.assertNotIn("detalhe privado", saida)
+                self.assertNotIn("detalhe privado", json.dumps(evento))
+
+    def test_conexao_interrompida(self):
+        self.servidor.desconectar = True
+        codigo, _, evento = self.executar_cli()
+        self.assertEqual(codigo, 1)
+        self.assertEqual(evento["error_type"], "network")
+        self.assertIsNone(evento["http_status"])
+        self.assertEqual(len(self.servidor.chamadas), 1)
 
     def test_timeout(self):
         self.servidor.esperar = True
@@ -264,6 +296,14 @@ class TesteP0(unittest.TestCase):
         self.assertEqual(codigo, 1)
         self.assertEqual(evento["error_type"], "invalid_response")
         self.assertEqual(evento["http_status"], 200)
+
+    def test_resposta_em_blocos_de_texto(self):
+        self.servidor.resposta["choices"][0]["message"]["content"] = [
+            {"type": "text", "text": EXPLICACAO},
+        ]
+        codigo, saida, evento = self.executar_cli()
+        self.assertEqual((codigo, saida), (0, EXPLICACAO))
+        self.assertEqual(evento["status"], "ok")
 
     def test_grok_usa_custo_exato_e_contabiliza_raciocinio(self):
         self.servidor.resposta["usage"] = {
