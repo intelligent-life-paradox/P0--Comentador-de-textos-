@@ -1,0 +1,15 @@
+{
+  "timestamp": "2026-12-09T01:11:38.642+00:00",
+  "event": "llm_call",
+  "status": "ok",
+  "provider": "groq",
+  "model": "openai/gpt-oss-20b",
+  "http_status": 200,
+  "duration_ms": 6936,
+  "input_tokens": 361,
+  "output_tokens": 1363,
+  "cost_usd": "0.000435975",
+  "cost_status": "estimated",
+  "error_type": null,
+  "request_id": "20261209T011138Z-fe86191231f844d09b5d52cc57434636"
+}
