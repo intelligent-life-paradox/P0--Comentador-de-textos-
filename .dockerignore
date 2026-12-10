@@ -1,0 +1,8 @@
+**
+!requirements.txt
+!api_llm.py
+!comentador.py
+!configuracao.py
+!main.py
+!tests/
+!tests/test_p0.py
