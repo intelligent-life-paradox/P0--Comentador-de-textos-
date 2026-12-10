@@ -6,12 +6,12 @@ O LangChain monta o prompt e o LangGraph executa um nó de explicação. Cada pe
 
 ## 1. Instale as dependências
 
-Você precisa de Git e Python 3.11 ou mais recente. A branch de avaliação é `dev`.
+Você precisa de Git e Python 3.11 ou mais recente. A versão de avaliação está na `main`.
 
 **Windows, no PowerShell do VS Code**
 
 ```powershell
-git clone --branch dev https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-.git
+git clone --branch main https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-.git
 Set-Location P0--Comentador-de-textos-
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -24,7 +24,7 @@ Se o PowerShell bloquear a ativação, use `.\.venv\Scripts\python.exe` no lugar
 **Linux ou macOS, no Bash**
 
 ```bash
-git clone --branch dev https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-.git
+git clone --branch main https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-.git
 cd P0--Comentador-de-textos-
 python3 -m venv .venv
 source .venv/bin/activate
@@ -33,6 +33,41 @@ python -m pip check
 ```
 
 Se o repositório já estiver clonado, abra a pasta existente e comece pela criação ou ativação da `.venv`.
+
+### Alternativa com Docker
+
+O [Dockerfile](Dockerfile) usa **Python 3.14.5**, a mesma versão usada na verificação do P0, e instala as dependências de [`requirements.txt`](requirements.txt) em uma imagem Linux. O [relatório de execução](docs/relatorio-de-execucao-p0.md) descreve os testes originais no Windows.
+
+Com o Docker ativo, construa na pasta do repositório. Você pode [baixar o ZIP da `main`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/archive/refs/heads/main.zip) e extrair os arquivos para usar o mesmo comando.
+
+```text
+docker build -t p0-comentador:local .
+```
+
+O Docker também pode baixar o código da `main` e construir a imagem em um comando. [Contexto de construção do Docker](https://docs.docker.com/build/concepts/context/#git-repositories)
+
+```text
+docker build -t p0-comentador:local "https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-.git#main"
+```
+
+Para baixar a imagem pronta de uma execução bem-sucedida, entre no GitHub, abra o [workflow Docker do P0](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/actions/workflows/docker.yml) e escolha o artefato `p0-comentador-linux-amd64.tar.gz` em **Artifacts**. Essa imagem é para Linux amd64. Para usar outra arquitetura, construa localmente. [Como baixar artefatos do GitHub Actions](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+
+```text
+docker load -i p0-comentador-linux-amd64.tar.gz
+docker run --rm --network none p0-comentador:local python -m unittest discover -s tests -v
+```
+
+O comando de teste também funciona com a imagem construída localmente e dispensa chave de API. Para fazer uma chamada real à Groq, configure as [variáveis do provedor](#2-configure-o-provedor-no-terminal) nessa aba do PowerShell. O Docker recebe os valores do ambiente ao iniciar o contêiner. [Variáveis no `docker run`](https://docs.docker.com/reference/cli/docker/container/run/#env)
+
+```powershell
+$saidaP0 = Join-Path (Get-Location) 'respostas'
+New-Item -ItemType Directory -Force -Path $saidaP0 | Out-Null
+docker run --rm -it --env LLM_PROVIDER --env LLM_MODEL --env GROQ_API_KEY `
+    --env LLM_INPUT_USD_PER_1M --env LLM_OUTPUT_USD_PER_1M --env LLM_TIMEOUT_SECONDS `
+    --mount "type=bind,source=$saidaP0,target=/app/respostas" p0-comentador:local
+```
+
+Para OpenAI ou Grok, troque `--env GROQ_API_KEY` pela variável de chave do provedor escolhido. O diretório montado guarda respostas e logs após o contêiner encerrar. No Linux, adicione `--user "$(id -u):$(id -g)"` ao executar com uma pasta de saída criada pelo seu usuário.
 
 ## 2. Configure o provedor no terminal
 
@@ -202,5 +237,19 @@ Os exemplos reais versionados tratam do [teorema do ponto fixo de Banach](respos
 ## Declaração de uso de IA
 
 Usei IA como apoio ao desenvolvimento do P0, incluindo tirar dúvidas, escrever os testes automatizados e redigir o README.
+
+## Histórico por nível de entrega
+
+O histórico está agrupado pelo objetivo principal de cada commit.
+
+| Nível | Commits | Entrega |
+| --- | --- | --- |
+| Inicial | [`5c9fc4a`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/5c9fc4a), [`92459ad`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/92459ad), [`cf4a3b6`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/cf4a3b6), [`dd6599d`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/dd6599d) | Início do repositório, escopo, comportamento esperado e critérios de avaliação. |
+| Inicial | [`9c39748`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/9c39748), [`bf817bf`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/bf817bf) | Configuração, entrada e primeiro fluxo funcional em Python com uma API de linguagem. |
+| Intermediário | [`bb82777`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/bb82777), [`37282ff`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/37282ff), [`39a7b78`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/39a7b78) | Primeira suíte de testes, organização do fluxo com LangChain e LangGraph e suporte à Groq. |
+| Intermediário | [`675da67`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/675da67), [`b6524b6`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/b6524b6), [`1b0a354`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/1b0a354) | Logs automáticos por chamada, respostas em Markdown e tratamento de falhas de API e de comunicação. |
+| Avançado | [`64339e0`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/64339e0), [`1663153`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/1663153), [`8175c00`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/8175c00) | Instruções de execução, evidências reais da Groq, fontes de custos e roteiro de aceitação. |
+| Avançado | [`ad8c015`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/ad8c015), [`de8486f`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/de8486f), [`e7288e9`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/e7288e9) | Resultados das barreiras, distinção entre métricas simuladas e reais, e relatório de execução. |
+| Avançado | [`2326156`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/2326156), [`e4e81c5`](https://github.com/intelligent-life-paradox/P0--Comentador-de-textos-/commit/e4e81c5) | Ambiente Docker com Python 3.14.5, testes no GitHub Actions e imagem para download. |
 
 [Contrato e critérios de aceitação](docs/missao-01-especificacao.md)
